@@ -20,8 +20,6 @@
 #include <thread>
 #include <vector>
 
-#include <pthread.h>
-
 #include "pgduckdb/utility/cpp_only_file.hpp" // Must be last include.
 
 namespace pgduckdb {
@@ -128,7 +126,7 @@ GetState() {
  * backends forked from the postmaster inherit it. Comparing against it is cheaper than a thread_local, which is a
  * function call on macOS, and IsMainThread() is called for every guarded Postgres call.
  */
-const pthread_t main_thread = pthread_self();
+const auto main_thread = std::this_thread::get_id();
 
 /*
  * Whether the queries of the open scopes failed or were cancelled. DuckDB then waits for all its tasks to finish, so
@@ -254,7 +252,7 @@ EmitDeferredLogs(DispatcherState &state) {
 	}
 }
 
-std::string FormatMessage(const char *fmt, va_list args) __attribute__((format(printf, 1, 0)));
+std::string FormatMessage(const char *fmt, va_list args) PGDUCKDB_PRINTF(1, 0);
 
 std::string
 FormatMessage(const char *fmt, va_list args) {
@@ -291,7 +289,7 @@ RunWork(PendingWork &work) {
 
 bool
 MainThreadDispatcher::IsMainThread() {
-	return pthread_equal(pthread_self(), main_thread);
+	return std::this_thread::get_id() == main_thread;
 }
 
 void

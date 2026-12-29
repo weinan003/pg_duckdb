@@ -25,7 +25,9 @@
 #include "pgduckdb/pg/string_utils.hpp"
 #include <string>
 #include <unordered_map>
+#ifndef _WIN32
 #include <sys/file.h>
+#endif
 #include <fcntl.h>
 
 extern "C" {
@@ -474,6 +476,22 @@ CanTakeBgwLockForDatabase(Oid database_oid) {
 	char lock_file_name[MAXPGPATH];
 	snprintf(lock_file_name, MAXPGPATH, "%s/%s.pgduckdb_worker.%d", DataDir, PG_TEMP_FILE_PREFIX, database_oid);
 
+#ifdef _WIN32
+	// Keep the non-inheritable handle locked until this worker process exits, just like flock below.
+	HANDLE file = pgwin32_open_handle(lock_file_name, O_RDWR | O_CREAT | O_CLOEXEC, false);
+	if (file == INVALID_HANDLE_VALUE) {
+		elog(ERROR, "Could not open file '%s': %m", lock_file_name);
+	}
+	OVERLAPPED offset = {};
+	if (!LockFileEx(file, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &offset)) {
+		DWORD error = GetLastError();
+		CloseHandle(file);
+		if (error == ERROR_LOCK_VIOLATION) {
+			return false;
+		}
+		elog(ERROR, "Could not take lock on file '%s': Windows error %lu", lock_file_name, error);
+	}
+#else
 	auto fd = open(lock_file_name, O_RDWR | O_CREAT, S_IRUSR | S_IWUSR);
 	if (fd < 0) {
 		elog(ERROR, "Could not open file '%s': %m", lock_file_name);
@@ -488,6 +506,7 @@ CanTakeBgwLockForDatabase(Oid database_oid) {
 
 		elog(ERROR, "Could not take lock on file '%s': %m", lock_file_name);
 	}
+#endif
 
 	return true;
 }

@@ -1,0 +1,49 @@
+!IFNDEF CMAKE
+CMAKE = cmake
+!ENDIF
+
+!IFNDEF DUCKDB_BUILD_DIR
+DUCKDB_BUILD_DIR = $(MAKEDIR)\build-win\duckdb-msbuild
+!ENDIF
+
+!IFNDEF DUCKDB_VS_GENERATOR
+DUCKDB_VS_GENERATOR = Visual Studio 16 2019
+!ENDIF
+
+!IFNDEF DUCKDB_JOBS
+DUCKDB_JOBS = 4
+!ENDIF
+
+DUCKDB_GENERATOR_ARGS = -G "$(DUCKDB_VS_GENERATOR)" -A x64 -T host=x64
+DUCKDB_BUILD_ARGS = --config Release --parallel $(DUCKDB_JOBS)
+
+!IFNDEF DUCKDB_CMAKE_ARGS
+DUCKDB_CMAKE_ARGS =
+!ENDIF
+
+!IFNDEF CURL_ROOT_DIR
+CURL_ROOT_DIR = $(MAKEDIR)\build-win\deps\curl
+!ENDIF
+
+!IFNDEF OPENSSL_ROOT_DIR
+OPENSSL_ROOT_DIR = $(MAKEDIR)\build-win\deps\openssl
+!ENDIF
+
+PLUGIN_BUILD_DIR = $(MAKEDIR)\build-win\pg_duckdb
+
+all: duckdb pg_duckdb
+
+pg_duckdb:
+	@if not exist "$(PG_CONFIG)" (echo Set PG_CONFIG to the target PostgreSQL pg_config.exe. & exit /b 1)
+	"$(CMAKE)" -S windows -B "$(PLUGIN_BUILD_DIR)" $(DUCKDB_GENERATOR_ARGS) "-DPG_CONFIG:FILEPATH=$(PG_CONFIG)" "-DDUCKDB_BUILD_DIR:PATH=$(DUCKDB_BUILD_DIR)" -DPG_DUCKDB_JOBS=$(DUCKDB_JOBS)
+	"$(CMAKE)" --build "$(PLUGIN_BUILD_DIR)" $(DUCKDB_BUILD_ARGS)
+
+duckdb:
+	@if not exist "$(MAKEDIR)\third_party\duckdb\CMakeLists.txt" (echo DuckDB source is missing from third_party\duckdb. & exit /b 1)
+	@if not exist "$(CURL_ROOT_DIR)\include\curl\curl.h" (echo curl headers not found in "$(CURL_ROOT_DIR)". & exit /b 1)
+	@if not exist "$(CURL_ROOT_DIR)\lib\libcurl_imp.lib" (echo curl import library not found in "$(CURL_ROOT_DIR)". & exit /b 1)
+	@if not exist "$(OPENSSL_ROOT_DIR)\include\openssl\ssl.h" (echo OpenSSL headers not found in "$(OPENSSL_ROOT_DIR)". & exit /b 1)
+	@if not exist "$(OPENSSL_ROOT_DIR)\lib\libcrypto.lib" (echo OpenSSL crypto import library not found in "$(OPENSSL_ROOT_DIR)". & exit /b 1)
+	@if not exist "$(OPENSSL_ROOT_DIR)\lib\libssl.lib" (echo OpenSSL SSL import library not found in "$(OPENSSL_ROOT_DIR)". & exit /b 1)
+	"$(CMAKE)" -E env "DUCKDB_NEW_EXTENSION_BUILD=0" "VCPKG_TOOLCHAIN_PATH=" "VCPKG_TARGET_TRIPLET=" "$(CMAKE)" -S "$(MAKEDIR)\third_party\duckdb" -B "$(DUCKDB_BUILD_DIR)" $(DUCKDB_GENERATOR_ARGS) -DCMAKE_BUILD_TYPE=Release -DBUILD_SHELL=OFF -DBUILD_PYTHON=OFF -DBUILD_UNITTESTS=OFF -DENABLE_SANITIZER=OFF -DENABLE_UBSAN=OFF -DPG_DUCKDB_STATIC_HTTPFS=OFF -DDUCKDB_EXPLICIT_VERSION=v2.0.1 "-DDUCKDB_CAPABILITIES=httplib;loadable_extensions" "-DDUCKDB_EXTENSION_CONFIGS=$(MAKEDIR)\third_party\pg_duckdb_extensions.cmake" -DCURL_NO_CURL_CMAKE=ON "-DCURL_INCLUDE_DIR=$(CURL_ROOT_DIR)\include" "-DCURL_LIBRARY=$(CURL_ROOT_DIR)\lib\libcurl_imp.lib" "-DOPENSSL_ROOT_DIR=$(OPENSSL_ROOT_DIR)" "-DOPENSSL_INCLUDE_DIR=$(OPENSSL_ROOT_DIR)\include" "-DLIB_EAY_RELEASE=$(OPENSSL_ROOT_DIR)\lib\libcrypto.lib" "-DSSL_EAY_RELEASE=$(OPENSSL_ROOT_DIR)\lib\libssl.lib" "-DLIB_EAY_DEBUG=$(OPENSSL_ROOT_DIR)\lib\libcrypto.lib" "-DSSL_EAY_DEBUG=$(OPENSSL_ROOT_DIR)\lib\libssl.lib" $(DUCKDB_CMAKE_ARGS)
+	"$(CMAKE)" --build "$(DUCKDB_BUILD_DIR)" $(DUCKDB_BUILD_ARGS)

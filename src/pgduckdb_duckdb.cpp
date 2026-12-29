@@ -127,8 +127,10 @@ DuckDBManager::InitializeDatabase() {
 		registered_exit_callback = true;
 	}
 
-	// Block signals before initializing DuckDB to ensure signal is handled by the Postgres main thread only
+#ifndef _WIN32
+	// Only POSIX threads inherit a signal mask. PostgreSQL on Windows queues signals for the backend.
 	pgduckdb::ThreadSignalBlockGuard guard;
+#endif
 
 	// Make sure directories provided in config exists
 	std::filesystem::create_directories(duckdb_temp_directory);

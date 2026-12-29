@@ -1,5 +1,6 @@
 #include "pgduckdb/utility/signal_guard.hpp"
 
+#ifndef _WIN32
 #include <stdexcept>
 
 namespace pgduckdb {
@@ -36,3 +37,4 @@ ThreadSignalBlockGuard::unblock() {
 }
 
 } // namespace pgduckdb
+#endif

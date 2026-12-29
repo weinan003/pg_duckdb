@@ -1,6 +1,7 @@
 
 #pragma once
 
+#ifndef _WIN32
 #include <signal.h>
 
 namespace pgduckdb {
@@ -22,3 +23,4 @@ private:
 };
 
 } // namespace pgduckdb
+#endif

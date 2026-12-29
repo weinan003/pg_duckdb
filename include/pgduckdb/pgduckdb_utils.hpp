@@ -9,6 +9,12 @@
 
 #include <setjmp.h>
 
+// Match PostgreSQL's c.h in C++-only files that cannot include postgres.h.
+#ifdef _MSC_VER
+#define sigjmp_buf jmp_buf
+#define sigsetjmp(x, y) setjmp(x)
+#endif
+
 #include "pgduckdb/utility/cpp_only_file.hpp" // Must be last include.
 
 extern "C" {
@@ -19,10 +25,10 @@ struct MemoryContextData;
 
 typedef struct MemoryContextData *MemoryContext;
 
-extern sigjmp_buf *PG_exception_stack;
-extern volatile uint32_t QueryCancelHoldoffCount;
-extern MemoryContext CurrentMemoryContext;
-extern ErrorContextCallback *error_context_stack;
+extern PGDLLIMPORT sigjmp_buf *PG_exception_stack;
+extern PGDLLIMPORT volatile uint32_t QueryCancelHoldoffCount;
+extern PGDLLIMPORT MemoryContext CurrentMemoryContext;
+extern PGDLLIMPORT ErrorContextCallback *error_context_stack;
 extern ErrorData *CopyErrorData();
 extern void FlushErrorState();
 extern void LockErrorCleanup();

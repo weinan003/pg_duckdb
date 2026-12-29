@@ -16,6 +16,15 @@
 #include "c.h"
 
 #include "nodes/pg_list.h"
+
+#if defined(_MSC_VER) && defined(__cplusplus)
+// MSVC requires C++ aggregate initialization rather than C compound literals.
+#undef list_make_ptr_cell
+#undef list_make_oid_cell
+#define list_make_ptr_cell(v) (ListCell {.ptr_value = (v)})
+#define list_make_oid_cell(v) (ListCell {.oid_value = (v)})
+#endif
+
 /*
  * Remove the original definition of foreach_delete_current so we can redefine
  * it below in a way that works for the easier to use foreach_* macros.

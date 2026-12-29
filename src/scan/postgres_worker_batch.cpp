@@ -27,6 +27,8 @@ extern "C" {
 #include "utils/syscache.h"
 }
 
+#include "pgduckdb/vendor/pg_list.hpp"
+
 #include <cstring>
 
 /*

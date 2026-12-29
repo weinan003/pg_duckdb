@@ -575,10 +575,9 @@ duckdb_am_handler(FunctionCallInfo /*funcinfo*/) {
 static duckdb::unordered_map<const TableAmRoutine * /*am*/, duckdb::string /*name*/> duckdb_table_ams = {
     {&duckdb_methods, "duckdb"}};
 
-extern "C" __attribute__((visibility("default"))) bool RegisterDuckdbTableAm(const char *name,
-                                                                             const TableAmRoutine *am);
+extern "C" PGDLLEXPORT bool RegisterDuckdbTableAm(const char *name, const TableAmRoutine *am);
 
-extern "C" __attribute__((visibility("default"))) bool
+extern "C" PGDLLEXPORT bool
 RegisterDuckdbTableAm(const char *name, const TableAmRoutine *am) {
 	return duckdb_table_ams.emplace(am, name).second;
 }

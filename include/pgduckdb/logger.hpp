@@ -4,14 +4,27 @@
 
 #include <cstdint>
 
+// Use PostgreSQL's DLL declarations without pulling postgres.h into C++-only files.
+#ifdef _WIN32
+#include "pg_config_os.h"
+#elif !defined(PGDLLIMPORT)
+#define PGDLLIMPORT
+#endif
+
 #include "pgduckdb/utility/cpp_only_file.hpp" // Must be last include.
+
+#ifdef __GNUC__
+#define PGDUCKDB_PRINTF(fmt, args) __attribute__((format(printf, fmt, args)))
+#else
+#define PGDUCKDB_PRINTF(fmt, args)
+#endif
 
 extern "C" {
 bool errstart(int elevel, const char *domain);
 void errfinish(const char *filename, int lineno, const char *funcname);
 int errmsg_internal(const char *fmt, ...);
 bool message_level_is_interesting(int elevel);
-extern volatile uint32_t InterruptHoldoffCount;
+extern PGDLLIMPORT volatile uint32_t InterruptHoldoffCount;
 }
 
 namespace pgduckdb {
@@ -25,7 +38,7 @@ namespace pgduckdb {
  * that runs per row or per chunk.
  */
 void LogMessage(int elevel, const char *filename, int lineno, const char *funcname, const char *fmt, ...)
-    __attribute__((format(printf, 5, 6)));
+    PGDUCKDB_PRINTF(5, 6);
 
 /* PG Error level codes */
 #define DEBUG5              10

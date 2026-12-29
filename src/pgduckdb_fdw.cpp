@@ -141,7 +141,7 @@ DuckdbEndForeignScan(ForeignScanState *) {
 
 PG_FUNCTION_INFO_V1(pgduckdb_fdw_handler);
 Datum
-pgduckdb_fdw_handler(PG_FUNCTION_ARGS __attribute__((unused))) {
+pgduckdb_fdw_handler(PG_FUNCTION_ARGS pg_attribute_unused()) {
 	FdwRoutine *routine = makeNode(FdwRoutine);
 	routine->GetForeignRelSize = DuckdbGetForeignRelSize;
 	routine->GetForeignPaths = DuckdbGetForeignPaths;

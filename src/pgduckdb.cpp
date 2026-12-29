@@ -1,4 +1,3 @@
-#include "pgduckdb/pgduckdb.h"
 #include "pgduckdb/pgduckdb_guc.hpp"
 
 #include "pgduckdb/pgduckdb_duckdb.hpp"
@@ -8,6 +7,7 @@ extern "C" {
 #include "miscadmin.h"
 }
 
+#include "pgduckdb/pgduckdb.h"
 #include "pgduckdb/pgduckdb_background_worker.hpp"
 #include "pgduckdb/pgduckdb_node.hpp"
 #include "pgduckdb/pgduckdb_xact.hpp"
