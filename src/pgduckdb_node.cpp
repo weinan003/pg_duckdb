@@ -454,8 +454,6 @@ static TupleTableSlot *
 Duckdb_ExecCustomScan_Cpp(CustomScanState *node) {
 	CancelInterruptsHoldoffGuard cancel_holdoff_guard;
 	DuckdbScanState *duckdb_scan_state = (DuckdbScanState *)node;
-	ProjectionInfo *projInfo = duckdb_scan_state->css.ss.ps.ps_ProjInfo;
-	ExprContext *econtext = duckdb_scan_state->css.ss.ps.ps_ExprContext;
 
 	try {
 		TupleTableSlot *slot = duckdb_scan_state->css.ss.ss_ScanTupleSlot;
@@ -510,10 +508,6 @@ Duckdb_ExecCustomScan_Cpp(CustomScanState *node) {
 		}
 
 		ExecStoreVirtualTuple(slot);
-		if (projInfo) {
-			econtext->ecxt_scantuple = slot;
-			return ExecProject(projInfo);
-		}
 		return slot;
 	} catch (std::exception &ex) {
 		/*
@@ -533,7 +527,15 @@ Duckdb_ExecCustomScan_Cpp(CustomScanState *node) {
 
 static TupleTableSlot *
 Duckdb_ExecCustomScan(CustomScanState *node) {
-	return InvokeCPPFunc(Duckdb_ExecCustomScan_Cpp, node);
+	TupleTableSlot *slot = InvokeCPPFunc(Duckdb_ExecCustomScan_Cpp, node);
+	ProjectionInfo *projection = node->ss.ps.ps_ProjInfo;
+	if (projection && !TupIsNull(slot)) {
+		// Let Postgres raise projection errors outside the C++ interrupt guard. On abort, the query
+		// memory context callback releases the DuckDB resources.
+		node->ss.ps.ps_ExprContext->ecxt_scantuple = slot;
+		return ExecProject(projection);
+	}
+	return slot;
 }
 
 static void

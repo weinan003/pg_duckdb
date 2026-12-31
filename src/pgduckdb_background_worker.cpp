@@ -113,12 +113,12 @@ typedef struct BgwStatePerDB {
 } BgwStatePerDB;
 
 typedef struct BackgroundWorkerShmemStruct {
-	slock_t lock; /* protects all the fields below */
-
-	HTAB *statePerDB; /* Map of Database Oid -> {Latch, activity count, etc.} */
+	slock_t lock; /* protects the shared worker state */
 } BackgroundWorkerShmemStruct;
 
 static BackgroundWorkerShmemStruct *BgwShmemStruct;
+/* Process-local handle to the shared map of database Oid to worker state. */
+static HTAB *BgwShmemStatePerDB;
 
 /*
 MUST be called under a lock
@@ -127,7 +127,7 @@ Get the BGW state for the current database (MyDatabaseId)
 static BgwStatePerDB *
 FindState() {
 	bool found = false;
-	auto state = (BgwStatePerDB *)hash_search(BgwShmemStruct->statePerDB, &MyDatabaseId, HASH_FIND, &found);
+	auto state = (BgwStatePerDB *)hash_search(BgwShmemStatePerDB, &MyDatabaseId, HASH_FIND, &found);
 	return found ? state : nullptr;
 }
 
@@ -190,7 +190,7 @@ RunOneCheck(int64_t &last_activity_count) {
 
 static void
 SetBackgroundWorkerState(Oid database_oid) {
-	auto state = (BgwStatePerDB *)hash_search(BgwShmemStruct->statePerDB, &database_oid, HASH_ENTER, NULL);
+	auto state = (BgwStatePerDB *)hash_search(BgwShmemStatePerDB, &database_oid, HASH_ENTER, NULL);
 	state->latch = MyLatch;
 	state->activity_count = 0;
 	state->bgw_session_hint_is_reused = false;
@@ -278,7 +278,7 @@ pgduckdb_background_worker_main(Datum main_arg) {
 	{
 		// Remove state entry.
 		SpinLockAcquire(&pgduckdb::BgwShmemStruct->lock);
-		hash_search(pgduckdb::BgwShmemStruct->statePerDB, &MyDatabaseId, HASH_REMOVE, NULL);
+		hash_search(pgduckdb::BgwShmemStatePerDB, &MyDatabaseId, HASH_REMOVE, NULL);
 		SpinLockRelease(&pgduckdb::BgwShmemStruct->lock);
 	}
 	PG_END_TRY();
@@ -323,15 +323,6 @@ namespace pgduckdb {
 #if PG_VERSION_NUM >= 190000
 
 /*
- * Backend-private handle to the shared hash table. PG19's shmem machinery
- * stores the pointer here (it requires a stable address at request time, so we
- * can't point it directly at the not-yet-allocated BgwShmemStruct->statePerDB).
- * ShmemInit copies it into the shared struct so the rest of the code can keep
- * reaching the hash table through BgwShmemStruct.
- */
-static HTAB *bgw_state_per_db = NULL;
-
-/*
  * PG19 replaced the shmem_request_hook/shmem_startup_hook pair plus the manual
  * RequestAddinShmemSpace/ShmemInitStruct/ShmemInitHash dance with
  * RegisterShmemCallbacks(). The big win is that the hash table now gets its own
@@ -353,7 +344,7 @@ ShmemRequest(void * /*opaque_arg*/) {
 	    .nelems = max_worker_processes,
 	    .hash_info = {.keysize = sizeof(Oid), .entrysize = sizeof(BgwStatePerDB)},
 	    .hash_flags = HASH_ELEM | HASH_BLOBS,
-	    .ptr = &bgw_state_per_db,
+	    .ptr = &BgwShmemStatePerDB,
 	};
 	ShmemRequestHashWithOpts(&hash_opts);
 }
@@ -362,15 +353,12 @@ static void
 ShmemInit(void * /*opaque_arg*/) {
 	/*
 	 * Runs once, after both shmem areas have been allocated and BgwShmemStruct
-	 * / bgw_state_per_db have been pointed at them. We only need to initialize
+	 * / BgwShmemStatePerDB have been pointed at them. We only need to initialize
 	 * the struct contents; the hash table itself is already created by the
-	 * machinery. statePerDB lives in shared memory (mapped at the same address
-	 * in every backend), so storing the handle here once is enough for all
-	 * backends to find it.
+	 * machinery. Each process receives its own hash table handle.
 	 */
 	MemSet(BgwShmemStruct, 0, sizeof(BackgroundWorkerShmemStruct));
 	SpinLockInit(&BgwShmemStruct->lock);
-	BgwShmemStruct->statePerDB = bgw_state_per_db;
 }
 
 #else
@@ -391,7 +379,9 @@ ShmemRequest(void) {
 		prev_shmem_request_hook();
 #endif
 
-	RequestAddinShmemSpace(sizeof(BackgroundWorkerShmemStruct));
+	Size size = MAXALIGN(sizeof(BackgroundWorkerShmemStruct));
+	size = add_size(size, hash_estimate_size(max_worker_processes, sizeof(BgwStatePerDB)));
+	RequestAddinShmemSpace(size);
 }
 
 /*
@@ -415,20 +405,16 @@ ShmemStartup(void) {
 	BgwShmemStruct = (BackgroundWorkerShmemStruct *)ShmemInitStruct("DuckdbBackgroundWorker Data", size, &found);
 
 	if (!found) {
-		/*
-		 * First time through, so initialize.  Note that we zero the whole
-		 * requests array; this is so that CompactCheckpointerRequestQueue can
-		 * assume that any pad bytes in the request structs are zeroes.
-		 */
+		/* Initialize the shared lock only when the structure is created. */
 		MemSet(BgwShmemStruct, 0, size);
 		SpinLockInit(&BgwShmemStruct->lock);
-
-		HASHCTL info;
-		info.keysize = sizeof(Oid);
-		info.entrysize = sizeof(BgwStatePerDB);
-		BgwShmemStruct->statePerDB =
-		    ShmemInitHash("ProcBgwStatePerDB", 1, max_worker_processes, &info, HASH_ELEM | HASH_BLOBS);
 	}
+
+	/* ShmemInitHash returns a process-local handle, even for a shared table. */
+	HASHCTL info;
+	info.keysize = sizeof(Oid);
+	info.entrysize = sizeof(BgwStatePerDB);
+	BgwShmemStatePerDB = ShmemInitHash("ProcBgwStatePerDB", 1, max_worker_processes, &info, HASH_ELEM | HASH_BLOBS);
 
 	LWLockRelease(AddinShmemInitLock);
 }

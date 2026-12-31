@@ -380,7 +380,7 @@ DROP TABLE ft_inserted;
 CREATE FOREIGN TABLE ft_copied () SERVER duckdb OPTIONS (location '../../data/uppercase.parquet');
 COPY ft_copied TO STDOUT;
 COPY ft_copied (lower, "UPPER") TO STDOUT (FORMAT csv, HEADER);
-\set pwd `pwd`
+\getenv pwd PG_ABS_BUILDDIR
 \set ft_copied_path '\'' :pwd '/tmp_check/ft_copied.parquet'  '\''
 COPY ft_copied (lower, "UPPER") TO :ft_copied_path;
 SELECT * FROM read_parquet(:ft_copied_path);

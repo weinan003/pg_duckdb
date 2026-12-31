@@ -1,4 +1,4 @@
-\set pwd `pwd`
+\getenv pwd PG_ABS_SRCDIR
 
 CREATE TABLE t(a INT);
 INSERT INTO t SELECT g from generate_series(1,10) g;

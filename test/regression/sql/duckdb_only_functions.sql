@@ -2,7 +2,7 @@
 -- duckdb.force_execution is turned off
 SET duckdb.force_execution = false;
 
-\set pwd `pwd`
+\getenv pwd PG_ABS_SRCDIR
 
 select r['usmallint'] from read_parquet(:'pwd' || '/data/unsigned_types.parquet') r;
 select r['usmallint'] from read_parquet(ARRAY[:'pwd' || '/data/unsigned_types.parquet']) r;

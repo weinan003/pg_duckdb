@@ -1,5 +1,9 @@
 #include "pgduckdb/pg/interrupts.hpp"
 
+#ifdef _WIN32
+#include "pgduckdb/utility/main_thread_dispatcher.hpp"
+#endif
+
 extern "C" {
 #include "postgres.h"
 
@@ -11,6 +15,12 @@ namespace pgduckdb::pg {
 
 bool
 QueryInterruptPending(bool include_held_cancel) {
+#ifdef WIN32
+	/* Dispatch queued signals on the backend's main thread, as PostgreSQL does. */
+	if (MainThreadDispatcher::IsMainThread() && UNBLOCKED_SIGNAL_QUEUE()) {
+		pgwin32_dispatch_queued_signals();
+	}
+#endif
 	if (InterruptHoldoffCount != 0 || CritSectionCount != 0) {
 		// Postgres does not process any interrupt now
 		return false;
